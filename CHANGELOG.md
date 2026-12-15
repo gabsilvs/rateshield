@@ -10,6 +10,8 @@
 - A missing `req.ip` falls back to the socket address and then to one shared bucket, instead of the key `RULE:undefined`.
 - A `@RateLimit` naming a rule that does not exist now fails the request (`onUnknownRule: 'throw'`) instead of silently allowing it.
 - Options are validated at startup. Zero, negative, `NaN` or string values used to disable the limit.
+- The guard counts each request once per rule, so registering it twice (global plus `@UseGuards`) does not halve the limit.
+- The memory store evicts in constant time when full; it never sweeps the whole map on the request path.
 - Store keys are length-prefixed so rule and identifier cannot collide.
 - README documents `trust proxy` and the risk of trusting `X-Forwarded-For`.
 

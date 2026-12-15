@@ -144,6 +144,13 @@ describe('RateShieldGuard (e2e)', () => {
     await request(server).get('/manual').expect(429);
   });
 
+  it('counts once when the guard is also added with @UseGuards', async () => {
+    app = await makeApp({}, [ManualController]);
+    const server = app.getHttpServer();
+    for (let i = 0; i < 2; i++) await request(server).get('/manual').expect(200);
+    await request(server).get('/manual').expect(429);
+  });
+
   it('exposes reset() to clear a counter', async () => {
     app = await makeApp();
     const server = app.getHttpServer();
@@ -185,17 +192,17 @@ describe('RateShieldGuard with a Fastify-style reply', () => {
     const guard = moduleRef.get(RateShieldGuard);
     const headers: Record<string, string> = {};
     const reply = { header: (k: string, v: string) => (headers[k] = v) };
-    const req = { ip: '::ffff:198.51.100.4' };
     const ctx: any = {
       getType: () => 'http',
       getHandler: () => AuthController.prototype.login,
       getClass: () => AuthController,
-      switchToHttp: () => ({ getRequest: () => req, getResponse: () => reply }),
+      switchToHttp: () => ({ getRequest: () => (ctx.req ??= { ip: '::ffff:198.51.100.4' }), getResponse: () => reply }),
     };
-    await expect(guard.canActivate(ctx)).resolves.toBe(true);
+    const fresh = () => ((ctx.req = undefined), ctx);
+    await expect(guard.canActivate(fresh())).resolves.toBe(true);
     expect(headers['RateLimit-Remaining']).toBe('1');
-    await guard.canActivate(ctx);
-    await expect(guard.canActivate(ctx)).rejects.toMatchObject({ status: 429 });
+    await guard.canActivate(fresh());
+    await expect(guard.canActivate(fresh())).rejects.toMatchObject({ status: 429 });
     expect(headers['Retry-After']).toBeDefined();
     await moduleRef.close();
   });

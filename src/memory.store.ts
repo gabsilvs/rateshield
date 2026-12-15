@@ -45,6 +45,7 @@ export class MemoryStore implements RateLimitStore {
     let entry = this.entries.get(key);
 
     if (entry && entry.blockedUntil > now) {
+      this.save(key, entry);
       return { allowed: false, remaining: 0, resetAt: entry.blockedUntil };
     }
 
@@ -58,11 +59,11 @@ export class MemoryStore implements RateLimitStore {
 
     if (entry.count > rule.maxRequests) {
       entry.blockedUntil = rule.blockMs > 0 ? now + rule.blockMs : windowEnd;
-      this.save(key, entry, now);
+      this.save(key, entry);
       return { allowed: false, remaining: 0, resetAt: entry.blockedUntil };
     }
 
-    this.save(key, entry, now);
+    this.save(key, entry);
     return {
       allowed: true,
       remaining: rule.maxRequests - entry.count,
@@ -87,15 +88,14 @@ export class MemoryStore implements RateLimitStore {
     }
   }
 
-  private save(key: string, entry: Entry, now: number): void {
-    // Re-insert so Map order tracks recency (oldest first).
+  private save(key: string, entry: Entry): void {
+    // Re-insert so Map order tracks recency (oldest first). Expired entries
+    // are left to the timer; sweeping here would make every new key O(n)
+    // once the store is full.
     this.entries.delete(key);
-    if (this.entries.size >= this.maxKeys) {
-      this.sweep(now);
-      while (this.entries.size >= this.maxKeys) {
-        const oldest = this.entries.keys().next().value as string;
-        this.entries.delete(oldest);
-      }
+    while (this.entries.size >= this.maxKeys) {
+      const oldest = this.entries.keys().next().value as string;
+      this.entries.delete(oldest);
     }
     this.entries.set(key, entry);
   }

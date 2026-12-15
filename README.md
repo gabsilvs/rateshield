@@ -13,6 +13,8 @@ Works with NestJS 10 and 11 on Express or Fastify.
 npm install @yonkidev/rateshield
 ```
 
+> This README describes 2.0.0. Until it is published, npm still serves 1.0.2, which has a different API and does not register the guard; see [Upgrading from 1.x](#upgrading-from-1x).
+
 ## Setup
 
 ```typescript
@@ -103,6 +105,8 @@ RateShieldModule.forRoot({
 });
 ```
 
+Nest runs global guards before controller and route guards. If your JWT guard is applied with `@UseGuards(AuthGuard('jwt'))` on the route, `req.user` is still empty when the global RateShield guard runs, and it quietly falls back to the IP. Either register the auth guard globally before `RateShieldModule`, or set `global: false` and put both on the route in order: `@UseGuards(AuthGuard('jwt'), RateShieldGuard)`.
+
 When `getIdentifier` returns nothing, RateShield falls back to the IP. For GraphQL or WebSocket handlers you must provide `getIdentifier`.
 
 ## Options
@@ -162,6 +166,7 @@ A fixed window allows up to twice `maxRequests` across a window boundary (the en
 ## Upgrading from 1.x
 
 - The guard is now registered for you. In 1.x it was never registered, so `@RateLimit` did nothing unless you added the guard by hand. Check that your limits are what you want before deploying.
+- If you already added `RateShieldGuard` yourself, you can keep it; each request is counted once per rule. Removing it is cleaner.
 - `windowMs` and `blockDurationMs` still work and are still read as seconds. Prefer `windowSeconds` and `blockSeconds`.
 - An unknown rule name now returns 500 instead of passing. Set `onUnknownRule: 'allow'` for the old behaviour.
 - `RateShieldService.check()` is now async.

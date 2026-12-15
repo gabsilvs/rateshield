@@ -55,6 +55,24 @@ describe('MemoryStore', () => {
     expect(store.size).toBe(100);
   });
 
+  it('stays fast when full of live entries', () => {
+    store = new MemoryStore({ maxKeys: 100_000 });
+    for (let i = 0; i < 100_000; i++) store.consume(`fill-${i}`, rule, 0);
+    const started = Date.now();
+    for (let i = 0; i < 10_000; i++) store.consume(`new-${i}`, rule, 1);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(store.size).toBe(100_000);
+  });
+
+  it('blocked keys count as recently used', () => {
+    store = new MemoryStore({ maxKeys: 2 });
+    for (let i = 0; i < 3; i++) store.consume('attacker', rule, 0); // blocked
+    store.consume('b', rule, 1);
+    store.consume('attacker', rule, 2); // blocked hit refreshes recency
+    store.consume('c', rule, 3); // evicts b, not attacker
+    expect(store.consume('attacker', rule, 4).allowed).toBe(false);
+  });
+
   it('evicts the least recently used key when full', () => {
     store = new MemoryStore({ maxKeys: 2 });
     store.consume('a', rule, 0);

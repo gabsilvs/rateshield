@@ -13,6 +13,7 @@ import { RATE_LIMIT_KEY, SKIP_RATE_LIMIT_KEY } from './rate-limit.decorator';
 import { RateShieldService } from './rate-shield.service';
 
 const DEFAULT_MESSAGE = 'Too many requests, try again later';
+const COUNTED = Symbol.for('rateshield.counted');
 
 @Injectable()
 export class RateShieldGuard implements CanActivate {
@@ -29,6 +30,15 @@ export class RateShieldGuard implements CanActivate {
     }
     const rule = this.reflector.getAllAndOverride<string>(RATE_LIMIT_KEY, targets);
     if (!rule) return true;
+
+    // The guard may be registered twice (global APP_GUARD plus @UseGuards
+    // left over from 1.x). Count each request once per rule.
+    const req = context.getType() === 'http' ? context.switchToHttp().getRequest() : undefined;
+    if (req && typeof req === 'object') {
+      const counted: Set<string> = req[COUNTED] ?? (req[COUNTED] = new Set<string>());
+      if (counted.has(rule)) return true;
+      counted.add(rule);
+    }
 
     const identifier = await this.identify(context);
     const result = await this.service.consume(rule, identifier);
